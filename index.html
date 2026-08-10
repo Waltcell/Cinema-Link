@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#e8a020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.svg" />
+  <title>Cinema List v4</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/calendar.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body>
+
+  <!-- ========== HEADER ========== -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="logo"><i class="fa-solid fa-film"></i><span>Cinema List</span></div>
+      <nav class="main-nav">
+        <button class="nav-btn active" data-section="home"><i class="fa-solid fa-house"></i><span>ホーム</span></button>
+        <button class="nav-btn" data-section="list"><i class="fa-solid fa-list"></i><span>一覧</span></button>
+        <button class="nav-btn" data-section="timeline"><i class="fa-solid fa-timeline"></i><span>タイムライン</span></button>
+        <button class="nav-btn" data-section="worldmap"><i class="fa-solid fa-earth-americas"></i><span>世界地図</span></button>
+        <button class="nav-btn" data-section="charts"><i class="fa-solid fa-chart-bar"></i><span>統計</span></button>
+        <button class="nav-btn" data-section="relation"><i class="fa-solid fa-circle-nodes"></i><span>リレーション</span></button>
+        <button class="nav-btn" data-section="recommend"><i class="fa-solid fa-lightbulb"></i><span>おすすめ</span></button>
+      </nav>
+      <div class="header-tools">
+        <span class="header-stats"><span id="total-count">0</span> 本</span>
+        <button id="random-pick-btn" class="btn-icon header-icon-btn" title="今日の1本"><i class="fa-solid fa-dice"></i></button>
+        <button id="theme-toggle-btn" class="btn-icon header-icon-btn" title="テーマ切替"><i class="fa-solid fa-circle-half-stroke"></i></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========== GLOBAL FILTER ========== -->
+  <div class="global-filter" id="global-filter">
+    <div class="filter-inner">
+      <div class="search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="search-input" placeholder="タイトル・監督で検索…" />
+      </div>
+      <select id="filter-genre"><option value="">ジャンル: すべて</option></select>
+      <div class="year-range-wrap">
+        <input type="number" id="filter-year-from" placeholder="制作年" min="1888" max="2099" class="year-input" />
+        <span>〜</span>
+        <input type="number" id="filter-year-to" placeholder="制作年" min="1888" max="2099" class="year-input" />
+      </div>
+      <select id="filter-rating">
+        <option value="">評価: すべて</option>
+        <option value="4.5">4.5以上</option>
+        <option value="4.0">4.0以上</option>
+        <option value="3.5">3.5以上</option>
+        <option value="3.0">3.0以上</option>
+      </select>
+      <select id="filter-watched">
+        <option value="">鑑賞: すべて</option>
+        <option value="watched">鑑賞済み</option>
+        <option value="unwatched">未鑑賞</option>
+      </select>
+      <button id="reset-filter" class="btn-secondary btn-sm"><i class="fa-solid fa-rotate-left"></i></button>
+    </div>
+  </div>
+
+  <!-- ========== MAIN ========== -->
+  <main class="main-content">
+
+    <!-- ===== ホーム（ダッシュボード） ===== -->
+    <section id="section-home" class="section active">
+      <div class="dashboard">
+        <div class="dash-hero">
+          <h2>Cinema List</h2>
+          <p id="dash-greeting"></p>
+        </div>
+        <div class="dash-stats-grid">
+          <div class="dash-stat-card"><div class="dash-stat-num" id="dash-total">0</div><div class="dash-stat-label">鑑賞済み</div></div>
+          <div class="dash-stat-card"><div class="dash-stat-num" id="dash-month">0</div><div class="dash-stat-label">今月</div></div>
+          <div class="dash-stat-card"><div class="dash-stat-num" id="dash-streak">0</div><div class="dash-stat-label">連続週数</div></div>
+          <div class="dash-stat-card"><div class="dash-stat-num" id="dash-avg">-</div><div class="dash-stat-label">平均評価</div></div>
+        </div>
+        <div class="dash-row">
+          <div class="dash-card">
+            <h3><i class="fa-solid fa-dice"></i> 次のおすすめ</h3>
+            <div id="dash-recommend"></div>
+          </div>
+          <div class="dash-card">
+            <h3><i class="fa-solid fa-fire"></i> 最近の鑑賞</h3>
+            <div id="dash-recent"></div>
+          </div>
+        </div>
+        <div class="dash-row">
+          <div class="dash-card dash-card-wide">
+            <h3><i class="fa-solid fa-chart-line"></i> 今年の鑑賞推移</h3>
+            <canvas id="dash-chart" height="120"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 一覧 ===== -->
+    <section id="section-list" class="section">
+      <div class="list-toolbar">
+        <button class="btn-primary btn-sm" id="goto-add-btn"><i class="fa-solid fa-plus"></i> 記録</button>
+        <button class="btn-secondary btn-sm" id="bulk-select-btn"><i class="fa-solid fa-check-square"></i> 複数選択</button>
+        <button class="btn-secondary btn-sm" id="csv-export-btn"><i class="fa-solid fa-file-arrow-down"></i> エクスポート</button>
+        <label class="btn-secondary btn-sm" style="cursor:pointer"><i class="fa-solid fa-file-arrow-up"></i> インポート<input type="file" id="csv-import-input" accept=".csv" style="display:none" /></label>
+        <button class="btn-secondary btn-sm" id="spreadsheet-sync-btn" title="Googleスプレッドシートから同期"><i class="fa-solid fa-cloud-arrow-down"></i> シート同期</button>
+        <div id="bulk-actions" class="bulk-actions hidden">
+          <span id="bulk-count">0件</span>
+          <button class="btn-secondary btn-sm" id="bulk-show-btn"><i class="fa-solid fa-eye"></i></button>
+          <button class="btn-secondary btn-sm" id="bulk-hide-btn"><i class="fa-solid fa-eye-slash"></i></button>
+          <button class="btn-danger btn-sm" id="bulk-delete-btn"><i class="fa-solid fa-trash"></i> 削除</button>
+          <button class="btn-secondary btn-sm" id="bulk-dedup-btn" title="重複タイトルを削除"><i class="fa-solid fa-broom"></i> 重複削除</button>
+          <button class="btn-secondary btn-sm" id="bulk-cancel-btn"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="toolbar-right">
+          <select id="sort-select">
+            <option value="date-desc">鑑賞日↓</option>
+            <option value="date-asc">鑑賞日↑</option>
+            <option value="year-desc">制作年↓</option>
+            <option value="year-asc">制作年↑</option>
+            <option value="rating-desc">評価↓</option>
+            <option value="title-asc">あいうえお</option>
+            <option value="manual">手動並び替え</option>
+          </select>
+          <span id="result-count-text" class="result-count">0件</span>
+          <div class="view-toggle">
+            <button id="view-grid" class="view-btn active" title="グリッド"><i class="fa-solid fa-grip"></i></button>
+            <button id="view-table" class="view-btn" title="テーブル"><i class="fa-solid fa-table-list"></i></button>
+          </div>
+        </div>
+      </div>
+      <div id="movie-grid" class="movie-grid" data-card-size="md"></div>
+      <div id="movie-table-wrap" class="movie-table-wrap hidden">
+        <table class="movie-table">
+          <thead><tr id="table-head">
+            <th data-sort="poster">ポスター</th><th data-sort="title">タイトル</th><th data-sort="director">監督</th><th data-sort="year">制作年</th><th data-sort="genre">ジャンル</th><th data-sort="date">鑑賞日</th><th data-sort="rating">評価</th><th>操作</th>
+          </tr></thead>
+          <tbody id="movie-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== カレンダー ===== -->
+    <section id="section-calendar" class="section">
+      <div class="cal-toolbar">
+        <div class="cal-nav">
+          <button id="cal-prev" class="btn-icon"><i class="fa-solid fa-chevron-left"></i></button>
+          <span id="cal-title" class="cal-title"></span>
+          <button id="cal-next" class="btn-icon"><i class="fa-solid fa-chevron-right"></i></button>
+          <button id="cal-today" class="btn-secondary btn-sm">今月</button>
+        </div>
+        <div class="cal-mode-toggle">
+          <button id="cal-mode-month" class="view-btn active">月</button>
+          <button id="cal-mode-year" class="view-btn">年</button>
+        </div>
+      </div>
+      <div id="cal-month-view" class="cal-month-view"></div>
+      <div id="cal-year-view" class="cal-year-view hidden"></div>
+      <div class="cal-legend">
+        <span class="legend-item"><span class="legend-dot" style="background:#8b2252"></span>映画館</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#1a5276"></span>自宅</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>その他/未設定</span>
+      </div>
+    </section>
+
+    <!-- ===== タイムライン ===== -->
+    <section id="section-timeline" class="section">
+      <div class="timeline-toolbar">
+        <div class="timeline-mode-toggle">
+          <button id="tl-mode-watch" class="view-btn active">鑑賞順</button>
+          <button id="tl-mode-era" class="view-btn">時代横断</button>
+        </div>
+        <select id="timeline-sort"><option value="date-desc">新しい順</option><option value="date-asc">古い順</option></select>
+      </div>
+      <div id="timeline-container" class="timeline-container"></div>
+      <div id="era-container" class="era-container hidden"></div>
+    </section>
+    <!-- ===== 世界地図 ===== -->
+    <section id="section-worldmap" class="section">
+      <div class="worldmap-container" id="worldmap-container"></div>
+      <div id="worldmap-legend" class="worldmap-legend"></div>
+    </section>
+
+    <!-- ===== 統計 ===== -->
+    <section id="section-charts" class="section">
+      <div class="charts-grid">
+        <div class="chart-card"><h3><i class="fa-solid fa-calendar"></i> 月別鑑賞数</h3>
+          <select id="chart-year-select"><option value="all">全期間</option></select>
+          <div class="chart-container"><canvas id="chart-monthly"></canvas></div>
+        </div>
+        <div class="chart-card"><h3><i class="fa-solid fa-tags"></i> ジャンル別</h3>
+          <div class="chart-container"><canvas id="chart-genre"></canvas></div>
+        </div>
+        <div class="chart-card"><h3><i class="fa-solid fa-star"></i> 評価分布</h3>
+          <div class="chart-container"><canvas id="chart-rating"></canvas></div>
+        </div>
+        <div class="chart-card"><h3><i class="fa-solid fa-clock-rotate-left"></i> 年別推移</h3>
+          <div class="chart-container"><canvas id="chart-yearly"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== リレーション ===== -->
+    <section id="section-relation" class="section">
+      <div class="relation-controls">
+        <label>接続: <select id="rel-axis"><option value="director">監督</option><option value="genre">ジャンル</option><option value="cast">俳優</option><option value="cast-director">俳優＋監督</option><option value="related">関連・類似</option></select></label>
+        <label>最小: <select id="rel-min-works"><option value="2">2本+</option><option value="3">3本+</option><option value="5">5本+</option><option value="1">すべて</option></select></label>
+        <label><input type="checkbox" id="rel-watched-only" /> 鑑賞済みのみ</label>
+        <button class="btn-primary btn-sm" id="rel-render-btn"><i class="fa-solid fa-rotate"></i> 更新</button>
+      </div>
+      <div id="relation-graph" class="relation-graph"></div>
+      <div id="relation-panel" class="relation-panel hidden">
+        <button id="relation-panel-close" class="relation-panel-close"><i class="fa-solid fa-xmark"></i></button>
+        <div id="relation-panel-content"></div>
+      </div>
+    </section>
+
+    <!-- ===== おすすめ ===== -->
+    <section id="section-recommend" class="section">
+      <div class="rec-toolbar">
+        <button class="btn-primary btn-sm" id="tmdb-discover-btn"><i class="fa-solid fa-wand-magic-sparkles"></i> TMDbから新作を発見</button>
+      </div>
+      <div class="recommend-container" id="recommend-container"></div>
+    </section>
+
+    <!-- ===== 追加/編集フォーム ===== -->
+    <section id="section-add" class="section">
+      <div class="section-header"><h2 id="form-title">映画を記録</h2></div>
+      <div class="tmdb-search-box">
+        <h3><i class="fa-solid fa-wand-magic-sparkles"></i> TMDb自動取得</h3>
+        <div class="tmdb-api-setting">
+          <button id="toggle-api-panel" class="btn-icon" type="button" title="APIキー設定"><i class="fa-solid fa-key"></i><span id="api-status-label" style="font-size:.75rem;margin-left:6px;color:var(--text-muted)">未設定</span></button>
+          <div id="api-panel" class="api-panel hidden">
+            <input type="password" id="tmdb-api-key" placeholder="TMDb APIキー" />
+            <button id="save-api-key" class="btn-secondary btn-sm">保存</button>
+          </div>
+        </div>
+        <div class="tmdb-search-row"><input type="text" id="tmdb-search-input" placeholder="タイトルで検索…" /><button id="tmdb-search-btn" class="btn-primary btn-sm"><i class="fa-solid fa-magnifying-glass"></i></button></div>
+        <div id="tmdb-results" class="tmdb-results hidden"></div>
+      </div>
+      <form id="movie-form" class="movie-form">
+        <input type="hidden" id="edit-id" />
+        <div class="form-row">
+          <div class="form-group form-group-poster">
+            <div id="poster-preview" class="poster-preview"><i class="fa-solid fa-image"></i><span>ポスター</span></div>
+            <input type="hidden" id="form-poster" /><input type="hidden" id="form-overview" />
+          </div>
+          <div class="form-fields">
+            <div class="form-group"><label>タイトル <span class="required">*</span></label><input type="text" id="form-title-input" required /></div>
+            <div class="form-row-2">
+              <div class="form-group"><label>監督</label><input type="text" id="form-director" /></div>
+              <div class="form-group"><label>制作年</label><input type="number" id="form-year" min="1888" max="2099" /></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group"><label>主演</label><input type="text" id="form-cast" /></div>
+              <div class="form-group"><label>音楽</label><input type="text" id="form-music" /></div>
+            </div>
+            <div class="form-group"><label>撮影</label><input type="text" id="form-cinematographer" /></div>
+            <div class="form-row-2">
+              <div class="form-group"><label>鑑賞日</label><input type="date" id="form-date" /></div>
+              <div class="form-group"><label>評価</label><div class="rating-input"><input type="number" id="form-rating" min="0" max="5" step="0.1" /><span id="star-display"></span></div></div>
+            </div>
+            <div class="form-group"><label>ジャンル</label><input type="text" id="form-genre" placeholder="カンマ区切り" /></div>
+            <div class="form-separator"></div>
+            <div class="form-group"><label>ひとこと</label><textarea id="form-memo" rows="2"></textarea></div>
+            <div class="form-group"><label>関連・類似</label><input type="text" id="form-related" /></div>
+            <div class="form-row-2">
+              <div class="form-group"><label>鑑賞場所</label><select id="form-venue"><option value="">未設定</option><option value="theater">映画館</option><option value="home">自宅</option><option value="other">その他</option></select></div>
+              <div class="form-group"><label>鑑賞回数</label><select id="form-rewatch"><option value="first">初回</option><option value="rewatch">再鑑賞</option></select></div>
+            </div>
+            <div class="form-group"><label>タグ</label><input type="text" id="form-tags" placeholder="カンマ区切り" /></div>
+            <div class="form-group form-group-visible"><label><input type="checkbox" id="form-visible" checked /> 表示する</label></div>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary" id="form-submit-btn"><i class="fa-solid fa-floppy-disk"></i> 保存</button>
+          <button type="button" class="btn-secondary" id="form-cancel-btn"><i class="fa-solid fa-arrow-left"></i> 戻る</button>
+        </div>
+      </form>
+    </section>
+
+  </main>
+
+  <!-- ========== MODAL ========== -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal">
+      <button class="modal-close" id="modal-close"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-content">
+        <div class="modal-poster-wrap">
+          <img id="modal-poster" src="" alt="" class="modal-poster" />
+          <div id="modal-no-poster" class="modal-no-poster hidden"><i class="fa-solid fa-film"></i></div>
+        </div>
+        <div class="modal-info">
+          <h2 id="modal-title"></h2>
+          <div class="modal-meta"><span id="modal-director"></span><span id="modal-year"></span><span id="modal-genre"></span></div>
+          <div class="modal-rating" id="modal-rating"></div>
+          <div class="modal-date" id="modal-date"></div>
+          <p class="modal-overview" id="modal-overview"></p>
+          <p class="modal-memo" id="modal-memo"></p>
+          <div class="modal-related" id="modal-related-wrap"><span class="label">関連：</span><span id="modal-related"></span></div>
+          <div class="modal-actions"><button class="btn-primary" id="modal-edit-btn"><i class="fa-solid fa-pen"></i> 編集</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 今日の1本 ========== -->
+  <div id="random-modal" class="modal-overlay hidden">
+    <div class="modal" style="max-width:480px">
+      <button class="modal-close" id="random-modal-close"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-content" style="flex-direction:column;align-items:center;text-align:center;padding:28px">
+        <div style="font-size:2rem;color:var(--accent);margin-bottom:8px"><i class="fa-solid fa-dice"></i></div>
+        <h2 style="font-size:1rem;color:var(--text-secondary);margin-bottom:16px">今日の1本</h2>
+        <div id="random-poster-wrap"></div>
+        <h3 id="random-title" style="font-size:1.2rem;margin:12px 0 6px"></h3>
+        <div id="random-meta" style="font-size:.82rem;color:var(--text-muted);margin-bottom:12px"></div>
+        <div id="random-overview" style="font-size:.82rem;color:var(--text-secondary);max-height:100px;overflow-y:auto;margin-bottom:16px"></div>
+        <div style="display:flex;gap:8px"><button class="btn-primary btn-sm" id="random-reroll-btn"><i class="fa-solid fa-rotate"></i> もう1本</button><button class="btn-secondary btn-sm" id="random-edit-btn"><i class="fa-solid fa-pen"></i> 記録</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== UI ========== -->
+  <button id="scroll-top-btn" class="scroll-top-btn hidden" title="上へ"><i class="fa-solid fa-chevron-up"></i></button>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- ========== JS ========== -->
+  <script src="js/data.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/tmdb.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/relation.js"></script>
+  <script src="js/calendar.js"></script>
+  <script src="js/recommend.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/worldmap.js"></script>
+  <script src="js/era-timeline.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    // Service Worker 登録
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
